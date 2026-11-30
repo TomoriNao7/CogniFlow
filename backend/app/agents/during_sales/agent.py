@@ -15,6 +15,7 @@ from app.agents.during_sales.prompt import DURING_SALES_SYSTEM_PROMPT
 from app.agents.during_sales.tools import register_during_sales_tools
 from app.config import settings
 from app.core.memory import memory_store
+from app.harness.assemble import assemble_context, fallback_tool_context
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
 from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
 from app.rag.reranker import Reranker
@@ -361,24 +362,30 @@ class DuringSalesAgent:
             state["trace"]["generation_ms"] = int((time.monotonic() - t0) * 1000)
             return state
 
-        knowledge = "\n---\n".join(
-            f"[{d['source']}] {d['content']}" for d in state["retrieved_docs"][:3]
+        # ── P5 六层上下文装配（共享装配器，三 agent 同一逻辑） ─────
+        system_prompt, ctx_stats = assemble_context(
+            system_prompt=DURING_SALES_SYSTEM_PROMPT,
+            memory=memory,
+            retrieved_docs=state["retrieved_docs"],
+            tool_results=state["tool_results"],
+            budget_tokens=settings.context_budget_tokens,
+            agent_name="during_sales",
         )
-        system_prompt = DURING_SALES_SYSTEM_PROMPT.replace(
-            "{knowledge_context}", knowledge or "暂无匹配知识"
-        )
+        if ctx_stats["budget_error"]:
+            state["trace"]["context_budget_error"] = ctx_stats["budget_error"]
+        state["trace"]["context_layers"] = {
+            k: {"orig": v["orig"], "kept": v["kept"], "truncated_n": v["truncated_n"]}
+            for k, v in ctx_stats.items() if k != "budget_error"
+        }
 
         memory.add_turn("user", state["user_query"])
         await memory.summarize_async()  # 达到阈值时用 LLM 压缩摘要
 
+        # 会话轮次（L4 逐字层）作为消息，而非塞进 system
         messages = memory.to_messages(system_prompt)
-
-        if state["tool_results"]:
-            tool_context = "\n\n## 工具查询结果\n"
-            for tr in state["tool_results"]:
-                data_str = json.dumps(tr.get("data", {}), ensure_ascii=False, indent=2)
-                tool_context += f"\n### {tr['tool']}\n{data_str}\n"
-            messages.append({"role": "system", "content": tool_context})
+        if state["tool_results"] and ctx_stats["budget_error"]:
+            # 兜底路径：工具结果以纯文本进 system（旧行为）
+            messages.append({"role": "system", "content": fallback_tool_context(state["tool_results"])})
 
         resp = await self.llm.chat.completions.create(
             model=settings.during_sales_model,

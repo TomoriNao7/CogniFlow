@@ -79,6 +79,12 @@ class Settings:
     # 检索默认值
     retrieval_top_k: int = 5
 
+    # ── P5 上下文装配预算 ────────────────────────────────────────
+    # 六层上下文装配的最大 token 预算。L1 系统约束（prompt）不可裁，超出
+    # 预算抛 BudgetExceeded（说明这份 prompt 太长，不是该裁掉政策边界）；
+    # 其余层按「可裁性」在预算内贪心装入。
+    context_budget_tokens: int = int(os.getenv("CONTEXT_BUDGET_TOKENS", "6000"))
+
     # ── P4 证据门控阈值 ──────────────────────────────────────────────
     # 融合分（0.1*BM25 + 0.9*余弦相似度）代表证据强度，三档判定：
     #   top1 ≥ proceed_threshold 且实体覆盖达标 → PROCEED
