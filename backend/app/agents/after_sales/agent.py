@@ -16,11 +16,21 @@ from app.agents.after_sales.tools import register_after_sales_tools
 from app.config import settings
 from app.core.memory import memory_store
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
+from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
 from app.rag.reranker import Reranker
 from app.rag.retriever import HybridRetriever
 from app.tools.registry import tool_registry
 
 _registered = False
+
+# 门控拒答话术：证据不足时的固定回复。
+# 为什么写死而不用 LLM 生成：拒答是合规动作，措辞必须稳定可控，不能被模型
+# 自由发挥成「大概可以」「建议您试试」这类暗示承诺的说法。
+_GATE_REFUSAL = (
+    "抱歉，我目前没有查到足够的官方依据来回答这个问题。"
+    "为了避免给您错误信息，我先为您转接人工客服核实；"
+    "如果您能补充订单号或具体售后单号，我也可以再帮您查一次。"
+)
 
 
 class AgentState(TypedDict):
@@ -58,6 +68,8 @@ class AfterSalesAgent:
             top_k=settings.retrieval_top_k,
         )
         self.reranker = Reranker(model_name=settings.reranker_model)
+        # 证据门控：无状态、不调 LLM，实例内部只持有阈值
+        self.gate = QualityGate()
         self._llm_client: Any = None
         self.graph = self._build_graph()
 
@@ -77,13 +89,20 @@ class AfterSalesAgent:
 
         workflow.add_node("retrieve", self._retrieve)
         workflow.add_node("rerank", self._rerank)
+        workflow.add_node("gate", self._gate)
         workflow.add_node("decide_tools", self._decide_tools)
         workflow.add_node("call_tools", self._call_tools)
         workflow.add_node("generate", self._generate)
 
         workflow.set_entry_point("retrieve")
         workflow.add_edge("retrieve", "rerank")
-        workflow.add_edge("rerank", "decide_tools")
+        workflow.add_edge("rerank", "gate")
+        # 门控拒答时跳过工具决策，直接进生成节点输出固定拒答话术
+        workflow.add_conditional_edges(
+            "gate",
+            self._should_proceed,
+            {"continue": "decide_tools", "refuse": "generate"},
+        )
         workflow.add_conditional_edges(
             "decide_tools",
             self._should_call_tools,
@@ -96,34 +115,50 @@ class AfterSalesAgent:
 
     # ── 节点 ──────────────────────────────────────────────────────────────
 
+    async def _search(self, query: str) -> list[dict[str, Any]]:
+        """检索一次，把结果规范成 AgentState 的证据结构。
+
+        抽成独立方法是为了让门控「确定性改写后重检索」复用同一套字段映射，
+        避免两处各写一份导致下游读不到 db_chunk_id。
+        """
+        results = await self.retriever.retrieve(query)
+        return [
+            {
+                "id": r.chunk_id,
+                "content": r.content,
+                "score": r.score,
+                "source": r.source_document,
+                "db_chunk_id": r.db_chunk_id,
+                "document_id": r.document_id,
+            }
+            for r in results
+        ]
+
+    def _write_retrieval_trace(
+        self, state: AgentState, docs: list[dict[str, Any]], query: str, source: str
+    ) -> None:
+        """把本轮证据写进 trace：检索条数、实际生效的查询、逐块明细。"""
+        state["trace"]["retrieval_count"] = len(docs)
+        state["trace"]["retrieval_query"] = query
+        state["trace"]["retrieval_top_k"] = self.retriever.top_k
+        state["trace"]["retrieval_chunks"] = [
+            {
+                "chunk_id": d["db_chunk_id"],
+                "document_id": d["document_id"],
+                "score": d["score"],
+                "source": source,
+                "rank_position": i + 1,
+            }
+            for i, d in enumerate(docs)
+        ]
+
     async def _retrieve(self, state: AgentState) -> AgentState:
         t0 = time.monotonic()
         try:
-            results = await self.retriever.retrieve(state["user_query"])
-            state["retrieved_docs"] = [
-                {
-                    "id": r.chunk_id,
-                    "content": r.content,
-                    "score": r.score,
-                    "source": r.source_document,
-                    "db_chunk_id": r.db_chunk_id,
-                    "document_id": r.document_id,
-                }
-                for r in results
-            ]
-            state["trace"]["retrieval_count"] = len(results)
-            state["trace"]["retrieval_query"] = state["user_query"]
-            state["trace"]["retrieval_top_k"] = self.retriever.top_k
-            state["trace"]["retrieval_chunks"] = [
-                {
-                    "chunk_id": r.db_chunk_id,
-                    "document_id": r.document_id,
-                    "score": r.score,
-                    "source": "hybrid",
-                    "rank_position": i + 1,
-                }
-                for i, r in enumerate(results)
-            ]
+            state["retrieved_docs"] = await self._search(state["user_query"])
+            self._write_retrieval_trace(
+                state, state["retrieved_docs"], state["user_query"], "hybrid"
+            )
         except Exception as exc:
             state["retrieved_docs"] = []
             state["trace"]["retrieval_error"] = str(exc)
@@ -145,13 +180,71 @@ class AfterSalesAgent:
             ]
             reranked = await self.reranker.rerank(state["user_query"], raw)
             state["trace"]["rerank_mode"] = self.reranker.mode
+            # 精排只改顺序与分数，主键字段必须从原结果回填：
+            # 重建 RetrievalResult 时没带 db_chunk_id/document_id，直接覆盖会把
+            # 这两个字段清零，下游 trace 与门控都会拿不到。
+            by_id = {d["id"]: d for d in state["retrieved_docs"]}
             state["retrieved_docs"] = [
-                {"id": r.chunk_id, "content": r.content, "score": r.score, "source": r.source_document}
+                {
+                    **by_id.get(r.chunk_id, {}),
+                    "id": r.chunk_id,
+                    "content": r.content,
+                    "score": r.score,
+                    "source": r.source_document,
+                }
                 for r in reranked
             ]
         except Exception as exc:
             state["trace"]["rerank_error"] = str(exc)
         state["trace"]["rerank_ms"] = int((time.monotonic() - t0) * 1000)
+        return state
+
+    async def _gate(self, state: AgentState) -> AgentState:
+        """证据门控：PROCEED 放行 / REWRITE 确定性改写重检索 / REFUSE 拒答。
+
+        位置选在 rerank 之后、decide_tools 之前：此时既有融合分与证据内容，
+        又还没付工具决策与生成的成本，是拦截「证据不足仍强行作答」最划算的点。
+        """
+        t0 = time.monotonic()
+        decision = self.gate.decide(state["user_query"], state["retrieved_docs"])
+
+        # REWRITE：零 LLM 的确定性改写后重检索一次。只重试一次，不做循环，
+        # 因为改写只做标点归一与同义词扩展，救不回来的问句多改几次也一样。
+        if decision.decision == REWRITE:
+            rewritten = self.gate.rewrite(state["user_query"])
+            if rewritten and rewritten != state["user_query"]:
+                try:
+                    docs = await self._search(rewritten)
+                    if docs:
+                        state["retrieved_docs"] = docs
+                        self._write_retrieval_trace(
+                            state, docs, rewritten, "hybrid+rewrite"
+                        )
+                    state["trace"]["gate_rewrite_query"] = rewritten
+                    decision = self.gate.decide(rewritten, state["retrieved_docs"])
+                except Exception as exc:  # 重检索失败不阻断主链路，按原判定走
+                    state["trace"]["gate_rewrite_error"] = str(exc)
+
+        # 改写只能救一次：救不回来就按拒答处理，不带边界证据强行生成
+        if decision.decision == REWRITE:
+            decision = GateDecision(
+                decision=REFUSE,
+                reason=f"确定性改写后证据仍不足：{decision.reason}",
+                top_score=decision.top_score,
+                entity_coverage=decision.entity_coverage,
+                entity_hit=decision.entity_hit,
+                entity_miss=decision.entity_miss,
+            )
+
+        state["trace"]["gate_decision"] = decision.decision
+        state["trace"]["gate_reason"] = decision.reason[:250]
+        state["trace"]["gate_score"] = round(float(decision.top_score), 3)
+        state["trace"]["gate_ms"] = int((time.monotonic() - t0) * 1000)
+
+        if decision.decision == REFUSE:
+            state["final_response"] = _GATE_REFUSAL
+            state["handoff"] = True
+            state["handoff_reason"] = "insufficient_evidence"
         return state
 
     async def _decide_tools(self, state: AgentState) -> AgentState:
@@ -248,6 +341,26 @@ class AfterSalesAgent:
     async def _generate(self, state: AgentState) -> AgentState:
         t0 = time.monotonic()
 
+        memory = memory_store.get_or_create(
+            state["conversation_id"],
+            max_turns=settings.max_conversation_turns,
+            summary_trigger=settings.summary_trigger_turns,
+        )
+
+        # 门控已判拒答：不调 LLM，直接落固定话术。
+        # 两个理由：①拒答是合规动作，措辞不能被模型发挥；②不为「注定要拒」的
+        # 问题付生成成本，拒答路径的 generation_ms 恒为 0。
+        if state["handoff"] and state["handoff_reason"] == "insufficient_evidence":
+            memory.add_turn("user", state["user_query"])
+            memory.add_turn("assistant", state["final_response"])
+            if hasattr(memory_store, "persist"):
+                memory_store.persist(memory)
+            state["trace"]["model"] = "gate_refuse"
+            state["trace"]["prompt_tokens"] = 0
+            state["trace"]["completion_tokens"] = 0
+            state["trace"]["generation_ms"] = int((time.monotonic() - t0) * 1000)
+            return state
+
         knowledge = "\n---\n".join(
             f"[{d['source']}] {d['content']}" for d in state["retrieved_docs"][:3]
         )
@@ -255,11 +368,6 @@ class AfterSalesAgent:
             "{knowledge_context}", knowledge or "暂无匹配知识"
         )
 
-        memory = memory_store.get_or_create(
-            state["conversation_id"],
-            max_turns=settings.max_conversation_turns,
-            summary_trigger=settings.summary_trigger_turns,
-        )
         memory.add_turn("user", state["user_query"])
         await memory.summarize_async()  # 达到阈值时用 LLM 压缩摘要
 
@@ -305,6 +413,10 @@ class AfterSalesAgent:
         return state
 
     # ── 条件边 ────────────────────────────────────────────────────
+
+    def _should_proceed(self, state: AgentState) -> str:
+        """门控拒答就跳去生成节点输出固定话术，否则继续工具决策。"""
+        return "refuse" if state["handoff"] else "continue"
 
     def _should_call_tools(self, state: AgentState) -> str:
         return "tools" if state["tool_calls"] else "generate"

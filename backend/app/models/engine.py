@@ -50,6 +50,13 @@ async def init_db() -> None:
             "ALTER TABLE message_traces "
             "ADD COLUMN IF NOT EXISTS rerank_mode VARCHAR(16)"
         ))
+        # P4 证据门控的补列：记录本次回答的三态判定与依据
+        await conn.execute(text(
+            "ALTER TABLE message_traces "
+            "ADD COLUMN IF NOT EXISTS gate_decision VARCHAR(16), "
+            "ADD COLUMN IF NOT EXISTS gate_reason VARCHAR(256), "
+            "ADD COLUMN IF NOT EXISTS gate_score NUMERIC(4, 3)"
+        ))
 
         # 三个业务 Agent 是 conversations/intent_definitions 的外键目标，
         # 空表会让 /chat 落库时撞 ForeignKeyViolationError，这里幂等补种子。

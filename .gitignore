@@ -29,6 +29,10 @@ Thumbs.db
 data/.milvus/
 data/.index/
 
+# 门控评测留痕（本地产物，不入库）
+backend/data/.eval/
+backend/data/.index/
+
 # 项目文档
 前端设计规范.md
 数据库设计文档.md

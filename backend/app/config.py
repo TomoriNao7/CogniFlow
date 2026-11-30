@@ -78,7 +78,27 @@ class Settings:
 
     # 检索默认值
     retrieval_top_k: int = 5
-    similarity_threshold: float = 0.75
+
+    # ── P4 证据门控阈值 ──────────────────────────────────────────────
+    # 融合分（0.1*BM25 + 0.9*余弦相似度）代表证据强度，三档判定：
+    #   top1 ≥ proceed_threshold 且实体覆盖达标 → PROCEED
+    #   top1 ≤ refuse_threshold 且实体几乎没对上 → REFUSE
+    #   其余 → REWRITE（确定性改写后重检索）
+    # 阈值不手工调，由 backend/scripts/eval_gate.py 在「应拒样本 + 有答案
+    # 样本」的分数分布上校准。
+    gate_enabled: bool = os.getenv("GATE_ENABLED", "true").lower() in (
+        "1", "true", "yes", "on"
+    )
+    gate_proceed_threshold: float = float(os.getenv("GATE_PROCEED_THRESHOLD", "0.60"))
+    gate_refuse_threshold: float = float(os.getenv("GATE_REFUSE_THRESHOLD", "0.30"))
+    gate_entity_coverage_min: float = float(
+        os.getenv("GATE_ENTITY_COVERAGE_MIN", "0.60")
+    )
+
+    # 已废弃：similarity_threshold 原先是死参数——只有 admin 接口透传，检索与
+    # Agent 链路无人使用。P4 起由 gate_proceed_threshold 取代其语义，保留字段
+    # 仅为兼容 admin 接口，不再参与任何判定。
+    similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.75"))
     # 权重互补（和恒为 1）。0.1/0.9 来自 83 条评估集的扫描：0.3 时 hit@1
     # 比 0.1 少命中 6 条，是噪声地板（1 条 ≈ 1.2pt）的 6 倍。
     bm25_weight: float = 0.1

@@ -106,6 +106,9 @@ async def _save_trace(message_id: int, state: dict, intent_agent: str, intent_co
             rerank_model=trace.get("rerank_model") or settings.reranker_model,
             rerank_mode=trace.get("rerank_mode"),
             rerank_duration_ms=trace.get("rerank_ms"),
+            gate_decision=trace.get("gate_decision"),
+            gate_reason=trace.get("gate_reason"),
+            gate_score=trace.get("gate_score"),
         )
         session.add(mt)
         await session.flush()  # 拿到 mt.id

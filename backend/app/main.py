@@ -81,6 +81,7 @@ app.include_router(ws_router, prefix="/ws")
 
 @app.get("/health")
 async def health():
+    from app.config import settings as app_settings
     from app.rag.vector_store import vector_store
     from app.rag.bm25_store import bm25_store
     from app.rag.reranker import Reranker
@@ -109,4 +110,9 @@ async def health():
         # 精排是否真的生效：off / cross / fallback。配置写着模型名而实际
         # 跑降级分支时，只有这里能看出来。
         "reranker": Reranker().mode,
+        # 证据门控：enabled 为 false 时所有提问一律放行，等于没有拦截能力，
+        # 这里必须能看到，否则误以为门控在保护而实际已降级。
+        "gate_enabled": bool(getattr(app_settings, "gate_enabled", True)),
+        "gate_proceed_threshold": float(getattr(app_settings, "gate_proceed_threshold", 0.55)),
+        "gate_refuse_threshold": float(getattr(app_settings, "gate_refuse_threshold", 0.30)),
     }

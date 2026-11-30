@@ -297,6 +297,10 @@ class MessageTrace(Base):
     rerank_model: Mapped[Optional[str]] = mapped_column(String(64))
     rerank_mode: Mapped[Optional[str]] = mapped_column(String(16))
     rerank_duration_ms: Mapped[Optional[int]] = mapped_column(Integer)
+    # P4 证据门控：本次回答的证据判定结果与依据，供 /trace 回放与误拒率复盘
+    gate_decision: Mapped[Optional[str]] = mapped_column(String(16))
+    gate_reason: Mapped[Optional[str]] = mapped_column(String(256))
+    gate_score: Mapped[Optional[float]] = mapped_column(Numeric(4, 3))
     generation_model: Mapped[Optional[str]] = mapped_column(String(32))
     generation_prompt_tokens: Mapped[Optional[int]] = mapped_column(Integer)
     generation_completion_tokens: Mapped[Optional[int]] = mapped_column(Integer)
