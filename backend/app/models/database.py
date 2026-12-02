@@ -454,3 +454,37 @@ class HandoffAgentAttempt(Base):
     attempt_index: Mapped[int] = mapped_column(Integer, nullable=False)
     result: Mapped[str] = mapped_column(String(128), nullable=False)
     error_detail: Mapped[Optional[str]] = mapped_column(Text)
+
+
+# ── 高风险工具审批（P6） ─────────────────────────────────────────────────
+
+class Approval(Base):
+    """高风险工具执行前的审批单（interrupt() 挂起 → 人工 approve/reject）。
+
+    与 HumanHandoff 的区别：转人工是「整单交给人工处理」；本表是「单个
+    高风险工具（退款/改址/承诺赔付）执行前授权一次」，批准后 resume 继续
+    执行该工具，其余流程仍由 Agent 走。
+    """
+
+    __tablename__ = "approvals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 会话可能还没落库（首轮请求先跑图后落库），故允许为空：
+    # 定位挂起图只依赖 thread_id，conversation_id 仅用于后台展示与回溯。
+    conversation_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("conversations.id"), nullable=True
+    )
+    # LangGraph 的 thread_id（= conversation_id），resume 时定位到挂起的图
+    thread_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 哪个 agent 建的 checkpoint：resume 必须用同一张图（三 agent 图结构不同），
+    # 只靠 thread_id 无法反推，故在审批单上显式记录。
+    agent_name: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="after_sales"
+    )
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    args_json: Mapped[str] = mapped_column(Text, nullable=False)      # 工具参数（JSON 字符串）
+    reason: Mapped[Optional[str]] = mapped_column(String(256))         # 为什么需要审批
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/approved/rejected
+    decided_by: Mapped[Optional[int]] = mapped_column(ForeignKey("admin_users.id"), nullable=True)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -1,6 +1,12 @@
 import asyncio
 import os
+import sys
 from contextlib import asynccontextmanager
+
+# Windows 下 psycopg async（PG Checkpointer）需要 SelectorEventLoop。
+# 必须在事件循环创建前设置 policy（uvicorn 创建循环之前），故放模块顶部。
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,6 +15,7 @@ from app.api.chat import router as chat_router
 from app.api.websocket import router as ws_router
 from app.api.admin import router as admin_router
 from app.api.trace import router as trace_router
+from app.api.approvals import router as approvals_router
 
 
 @asynccontextmanager
@@ -76,6 +83,7 @@ app.add_middleware(
 app.include_router(chat_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(trace_router, prefix="/api/v1")
+app.include_router(approvals_router, prefix="/api/v1")
 app.include_router(ws_router, prefix="/ws")
 
 

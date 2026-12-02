@@ -105,6 +105,13 @@ class Settings:
     # Agent 链路无人使用。P4 起由 gate_proceed_threshold 取代其语义，保留字段
     # 仅为兼容 admin 接口，不再参与任何判定。
     similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.75"))
+
+    # ── P6 意图三档阈值 ──────────────────────────────────────────────
+    # 置信度分三档：≥route 直接路由；≥clarify 反问澄清；<clarify 转人工。
+    # 初始值来自「宁可反问也不硬路由」的保守取向，尚未用评估集标定；
+    # 标定脚本跑完后回填这里（不在 router.py 里写死，避免两处阈值打架）。
+    route_confidence: float = float(os.getenv("ROUTE_CONFIDENCE", "0.80"))
+    clarify_confidence: float = float(os.getenv("CLARIFY_CONFIDENCE", "0.55"))
     # 权重互补（和恒为 1）。0.1/0.9 来自 83 条评估集的扫描：0.3 时 hit@1
     # 比 0.1 少命中 6 条，是噪声地板（1 条 ≈ 1.2pt）的 6 倍。
     bm25_weight: float = 0.1

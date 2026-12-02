@@ -3,7 +3,12 @@
 
 from fastapi import APIRouter, HTTPException
 
-from app.agents.router import classify_intent, route_to_agent
+from app.agents.router import (
+    CLARIFY_PROMPT,
+    HANDOFF_PROMPT,
+    classify_intent,
+    route_to_agent,
+)
 from app.config import settings
 from app.core.security import Severity, SafetyAction, content_safety, mask_sensitive
 from app.models.database import (
@@ -155,35 +160,95 @@ async def chat(req: ChatRequest) -> ChatResponse:
             intent="blocked",
         )
 
-    # 步骤 2：意图分类 → 路由到 agent
+    # 步骤 2：意图分类 → 三档决策（P6）
     intent = classify_intent(clean_msg)
+
+    # P6 三档：低置信不硬路由
+    #   clarify → 反问澄清（不跑 Agent，省钱且避免答非所问）
+    #   handoff → 转人工（彻底看不懂，直接交人）
+    if intent.decision == "clarify":
+        return ChatResponse(
+            conversation_id=req.conversation_id,
+            reply=CLARIFY_PROMPT,
+            intent=intent.intent_name,
+            handoff=False,
+        )
+    if intent.decision == "handoff":
+        return ChatResponse(
+            conversation_id=req.conversation_id,
+            reply=HANDOFF_PROMPT,
+            intent=intent.intent_name,
+            handoff=True,
+            handoff_reason="low_confidence",
+        )
+
     agent = route_to_agent(intent)
 
-    # 步骤 3：跑 agent（LangGraph 工作流）
+    # 步骤 3：会话先落库，拿真实 conversation_id 作为 thread_id。
+    # 为什么必须调整先后（P6）：
+    #   ① approvals.conversation_id 是外键，首轮没有真实会话行时写单报
+    #      approvals_conversation_id_fkey；
+    #   ② LangGraph 按 thread_id 定位挂起现场，审批 resume 必须用同一个 id；
+    #   ③ 旧实现首轮 conversation_id=0，审批被静默拒绝，退款根本进不了审批。
+    conv_id = req.conversation_id
+    try:
+        user_db_id = await _get_or_create_user(req.user_id)
+        conv_id = await _save_conversation(user_db_id, intent.target_agent)
+    except Exception as e:
+        print(f"[db] Conversation persist warning: {e}")
+
+    # 步骤 4：跑 agent（LangGraph 工作流，thread_id=conversation_id 支持审批 resume）
     try:
         state = await agent.run(
-            conversation_id=req.conversation_id,
+            conversation_id=conv_id,
             user_query=clean_msg,
+            thread_id=str(conv_id),
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Agent error: {exc}")
 
-    # 步骤 4：落库
+    # 步骤 5：命中高风险工具 → 图已挂起等审批，返回提示而不是空回复。
+    # 此版本 interrupt() 不抛异常，挂起信息在返回值 __interrupt__ 字段里；
+    # 旧实现直接把空字符串当回复落库，用户看到的是一条空白消息。
+    interrupts = state.get("__interrupt__") or []
+    if interrupts:
+        value = getattr(interrupts[0], "value", None) or {}
+        notice = (
+            "这笔操作需要人工审核后才能执行，已为您提交审批。"
+            "审批通过后会继续处理并回复您。"
+        )
+        message_id = None
+        try:
+            await _save_message(conv_id, "user", req.message)
+            message_id = await _save_message(conv_id, "bot", notice)
+        except Exception as e:
+            print(f"[db] Persist warning: {e}")
+        return ChatResponse(
+            conversation_id=conv_id,
+            message_id=message_id,
+            reply=notice,
+            intent=intent.intent_name,
+            handoff=True,
+            handoff_reason="pending_approval",
+            trace={
+                "pending_approval": (
+                    value if isinstance(value, dict) else {"raw": str(value)}
+                )
+            },
+        )
+
+    # 步骤 6：正常落库
     message_id = None
     try:
-        user_db_id = await _get_or_create_user(req.user_id)
-        conv_id = await _save_conversation(user_db_id, intent.target_agent)
-        # 优先用真实生成的 conversation_id
-        user_msg_id = await _save_message(conv_id, "user", req.message)
+        await _save_message(conv_id, "user", req.message)
         bot_msg_id = await _save_message(conv_id, "bot", state["final_response"])
         await _save_trace(bot_msg_id, state, intent.target_agent, intent.confidence)
         message_id = bot_msg_id
     except Exception as e:
         print(f"[db] Persist warning: {e}")
-        conv_id = req.conversation_id
 
     return ChatResponse(
-        conversation_id=conv_id if message_id else req.conversation_id,
+        conversation_id=conv_id,
         message_id=message_id,
         reply=state["final_response"],
         intent=intent.intent_name,

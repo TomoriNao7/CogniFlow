@@ -10,12 +10,20 @@ import time
 from typing import Any, TypedDict
 
 from langgraph.graph import END, StateGraph
+from langgraph.types import Command
 
 from app.agents.pre_sales.prompt import PRE_SALES_SYSTEM_PROMPT
 from app.agents.pre_sales.tools import register_pre_sales_tools
 from app.config import settings
 from app.core.memory import ConversationMemory, memory_store
+from app.harness.approval import (
+    HIGH_RISK_TOOLS,
+    build_reject_result,
+    create_approval,
+    wait_for_approval,
+)
 from app.harness.assemble import assemble_context, fallback_tool_context
+from app.harness.checkpointer import ensure_postgres_saver
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
 from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
 from app.rag.reranker import Reranker
@@ -47,6 +55,15 @@ class AgentState(TypedDict):
     handoff: bool
     handoff_reason: str
     trace: dict[str, Any]
+    # ── P6 审批 ────────────────────────────────────────────────
+    # thread_id：checkpointer 的定位键（= conversation_id），审批单与 resume 都靠它
+    thread_id: str
+    # agent_name：审批单记录哪个 agent 建的 checkpoint，resume 时据此选图
+    agent_name: str
+    # pending_approvals：本次工具批里待审批的项 [{approval_id, index, tool, args, display_name}]
+    pending_approvals: list[dict[str, Any]]
+    # approval_results：approval_id(str) → 是否批准，resume 前后跨节点共享
+    approval_results: dict[str, bool]
 
 
 class PreSalesAgent:
@@ -70,7 +87,9 @@ class PreSalesAgent:
         # 证据门控：无状态、不调 LLM，实例内部只持有阈值
         self.gate = QualityGate()
         self._llm_client: Any = None
-        self.graph = self._build_graph()
+        # 图懒编译：checkpointer（PG）须在 async 上下文构造，故 __init__ 不建图，
+        # 首次 run() 时 await 编译（见 _build_graph / run）
+        self.graph = None
 
     @property
     def llm(self) -> Any:
@@ -83,13 +102,16 @@ class PreSalesAgent:
             )
         return self._llm_client
 
-    def _build_graph(self) -> StateGraph:
+    async def _build_graph(self) -> StateGraph:
         workflow = StateGraph(AgentState)
 
         workflow.add_node("retrieve", self._retrieve)
         workflow.add_node("rerank", self._rerank)
         workflow.add_node("gate", self._gate)
         workflow.add_node("decide_tools", self._decide_tools)
+        # 审批两段式：建单（无 interrupt）→ 逐条挂起（只读）→ 执行（永不中断）
+        workflow.add_node("prepare_approval", self._prepare_approval)
+        workflow.add_node("await_approval", self._await_approval)
         workflow.add_node("call_tools", self._call_tools)
         workflow.add_node("generate", self._generate)
 
@@ -105,12 +127,25 @@ class PreSalesAgent:
         workflow.add_conditional_edges(
             "decide_tools",
             self._should_call_tools,
-            {"tools": "call_tools", "generate": "generate"},
+            {
+                "approval": "prepare_approval",
+                "tools": "call_tools",
+                "generate": "generate",
+            },
+        )
+        workflow.add_edge("prepare_approval", "await_approval")
+        # 逐条处理：还有未决审批就回到 await_approval，全部有结论才执行工具
+        workflow.add_conditional_edges(
+            "await_approval",
+            self._after_await,
+            {"wait": "await_approval", "tools": "call_tools"},
         )
         workflow.add_edge("call_tools", "generate")
         workflow.add_edge("generate", END)
 
-        return workflow.compile()
+        return workflow.compile(
+            checkpointer=await ensure_postgres_saver()  # P6: 状态落 PG，跨进程可恢复（async 上下文构造）
+        )
 
     # ── 节点 ──────────────────────────────────────────────────────────────
 
@@ -295,9 +330,68 @@ class PreSalesAgent:
                 state["tool_calls"].append({"name": tc.function.name, "arguments": args})
         return state
 
+    async def _prepare_approval(self, state: AgentState) -> AgentState:
+        """为本次工具批里的高风险调用建审批单（不中断）。
+
+        为什么建单放在独立节点：resume 会重跑「含 interrupt 的节点」，若建单与
+        interrupt 在同一节点，resume 会重复建单（旧实现即如此，同一 thread 出现
+        两张单、第一张永远 pending）。本节点正常返回、状态落 checkpoint，只会
+        执行一次。
+        """
+        pending: list[dict[str, Any]] = []
+        for idx, tc in enumerate(state["tool_calls"]):
+            if tc["name"] not in HIGH_RISK_TOOLS:
+                continue
+            spec = tool_registry.get(tc["name"])
+            display = spec.definition.display_name if spec else tc["name"]
+            thread_id = state.get("thread_id") or str(state["conversation_id"])
+            approval_id = await create_approval(
+                conversation_id=state["conversation_id"],
+                thread_id=thread_id,
+                agent_name=state.get("agent_name", "pre_sales"),
+                tool_name=tc["name"],
+                args=tc["arguments"],
+                reason="high_risk_requires_approval",
+            )
+            pending.append(
+                {
+                    "approval_id": approval_id,
+                    "index": idx,
+                    "tool": tc["name"],
+                    "args": tc["arguments"],
+                    "display_name": display,
+                }
+            )
+        state["pending_approvals"] = pending
+        state["approval_results"] = {}
+        state["trace"]["approvals_created"] = [p["approval_id"] for p in pending]
+        return state
+
+    async def _await_approval(self, state: AgentState) -> AgentState:
+        """逐条挂起等待审批结论（一次只处理一条）。
+
+        本节点在 resume 时会被重跑，因此只做「读 resume 结果 + 回写 state」，
+        没有任何副作用；一次只处理一条，避免同节点多次 interrupt 无法与
+        resume 值一一对应。
+        """
+        results = dict(state.get("approval_results") or {})
+        for item in state.get("pending_approvals") or []:
+            key = str(item["approval_id"])
+            if key in results:
+                continue
+            approved = await wait_for_approval(item)
+            results[key] = approved
+            state["approval_results"] = results
+            if not approved:
+                rejected = state["trace"].setdefault("approval_rejected", [])
+                rejected.append(item["tool"])
+            return state  # 条件边决定是否继续等下一条
+        state["approval_results"] = results
+        return state
+
     async def _call_tools(self, state: AgentState) -> AgentState:
         results: list[dict[str, Any]] = []
-        for tc in state["tool_calls"]:
+        for idx, tc in enumerate(state["tool_calls"]):
             t0 = time.monotonic()
             spec = tool_registry.get(tc["name"])
             if spec is None:
@@ -308,6 +402,16 @@ class PreSalesAgent:
             cb = circuit_check(tc["name"])
             if cb.is_open():
                 results.append({"tool": tc["name"], "success": False, "error": "熔断中，请稍后重试"})
+                continue
+
+            # ── 高风险工具：人工审批（P6） ──────────────────────────
+            # 与 after_sales 同构：pre 侧若出现承诺优惠/改价等副作用工具，
+            # 自动进入审批流程。
+            # ── 高风险工具：只读审批结论，自身不中断（P6） ──────────
+            # 本节点若中断，resume 会从头重跑，已批准的工具会被再执行一次。
+            # 故中断全部前置到 await_approval。
+            if tc["name"] in HIGH_RISK_TOOLS and not self._approval_verdict(state, idx):
+                results.append(build_reject_result(tc["name"]))
                 continue
 
             try:
@@ -429,11 +533,39 @@ class PreSalesAgent:
         return "refuse" if state["handoff"] else "continue"
 
     def _should_call_tools(self, state: AgentState) -> str:
-        return "tools" if state["tool_calls"] else "generate"
+        """工具决策后的分流：有高风险调用先建审批单，否则原路走。"""
+        if not state["tool_calls"]:
+            return "generate"
+        if any(tc["name"] in HIGH_RISK_TOOLS for tc in state["tool_calls"]):
+            return "approval"
+        return "tools"
+
+    def _after_await(self, state: AgentState) -> str:
+        """await_approval 之后：还有未决审批就继续等，否则去执行工具。"""
+        results = state.get("approval_results") or {}
+        for item in state.get("pending_approvals") or []:
+            if str(item["approval_id"]) not in results:
+                return "wait"
+        return "tools"
+
+    def _approval_verdict(self, state: AgentState, index: int) -> bool:
+        """按工具调用下标查审批结论；无审批单视为未批准（宁可拒绝执行）。"""
+        results = state.get("approval_results") or {}
+        for item in state.get("pending_approvals") or []:
+            if item.get("index") == index:
+                return bool(results.get(str(item["approval_id"]), False))
+        return False
 
     # ── 对外 API ──────────────────────────────────────────────────────────
 
-    async def run(self, conversation_id: int, user_query: str) -> AgentState:
+    async def run(self, conversation_id: int, user_query: str, thread_id: str | None = None) -> AgentState:
+        """执行一次 agent 流程。
+
+        ``thread_id``（P6）：LangGraph 会话标识，同一会话（conversation_id）
+        用同一 thread_id，interrupt() 挂起后可跨进程按 thread_id resume。
+        默认取 conversation_id 字符串，兼容旧调用。
+        """
+        tid = thread_id or str(conversation_id)
         initial: AgentState = {
             "conversation_id": conversation_id,
             "user_query": user_query,
@@ -447,8 +579,29 @@ class PreSalesAgent:
             "handoff": False,
             "handoff_reason": "",
             "trace": {},
+            "thread_id": tid,
+            "agent_name": "pre_sales",
+            "pending_approvals": [],
+            "approval_results": {},
         }
-        return await self.graph.ainvoke(initial)
+        config = {"configurable": {"thread_id": tid}}
+        # 图懒编译：checkpointer（PG）只能在 async 上下文构造，首次 run 时编译
+        if self.graph is None:
+            self.graph = await self._build_graph()
+        return await self.graph.ainvoke(initial, config=config)
+
+    async def resume(self, thread_id: str, approval_id: int, approved: bool) -> dict[str, Any]:
+        """审批后驱动挂起的图继续执行（P6 跨进程 resume 的入口）。
+
+        必须用与原 run 相同的 thread_id，LangGraph 才能从 PG checkpoint 里
+        找到挂起现场；resume 值由 await_approval 节点的 interrupt() 接收。
+        """
+        if self.graph is None:
+            self.graph = await self._build_graph()
+        return await self.graph.ainvoke(
+            Command(resume={"approved": approved, "approval_id": approval_id}),
+            config={"configurable": {"thread_id": thread_id}},
+        )
 
 
 # 单例

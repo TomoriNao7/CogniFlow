@@ -14,6 +14,9 @@ pydantic>=2.10.0
 openai>=1.58.0
 langgraph>=0.2.0
 langgraph-checkpoint>=2.0.0
+# P6: Postgres Checkpointer（杀进程重启后挂起审批可恢复）
+langgraph-checkpoint-postgres>=2.0.0
+psycopg[binary]>=3.2.0
 
 # RAG
 rank-bm25>=0.2.2

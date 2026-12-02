@@ -1,8 +1,12 @@
-"""意图分类与 Agent 路由。
+"""意图分类与 Agent 路由（P6 三档）。
 
-两级策略：
-  1. LLM 分类（Qwen 1.5B）——主路径，准确率高
-  2. 关键词匹配——LLM 报错或超时后兜底
+两级策略 + 三档决策：
+- LLM 分类（Qwen）——主路径，超时/失败落关键词兜底
+- 三档决策（按置信度）：
+    route   confidence >= route_confidence   → 直接进对应 Agent
+    clarify route_confidence >  c >= clarify_confidence → 反问澄清
+    handoff c <  clarify_confidence          → 转人工
+  弃权不是拒绝：低置信是「看不准」，走澄清比硬路由更安全。
 """
 
 from __future__ import annotations
@@ -22,6 +26,36 @@ class IntentResult:
     target_agent: str  # "pre_sales" | "during_sales" | "after_sales"
     confidence: float
     classifier: str = "keyword"  # "llm" | "keyword"
+    decision: str = "route"  # "route" | "clarify" | "handoff"（P6 三档）
+
+
+# 三档阈值（P6 初始值；env 覆盖见 config.py 的 ROUTE_CONFIDENCE/CLARIFY_CONFIDENCE，
+# 评测标定后回填 config，不在本文件写死两套值）
+ROUTE_CONFIDENCE = float(settings.route_confidence)
+CLARIFY_CONFIDENCE = float(settings.clarify_confidence)
+
+# 澄清话术：低置信时不硬路由，反问用户归属
+CLARIFY_PROMPT = (
+    "抱歉，我还没完全理解您的需求。请问您是想咨询：\n"
+    "① 商品信息（价格、规格、优惠）\n"
+    "② 订单/支付问题（下单、付款、改地址、发票）\n"
+    "③ 售后问题（物流、退货、退款、维修）\n"
+    "回复对应数字即可，我为您转接对应客服。"
+)
+
+# 低置信彻底看不懂 → 转人工
+HANDOFF_PROMPT = (
+    "抱歉，我没能准确理解您的问题，已为您转接人工客服专员，请稍候。"
+)
+
+
+def _decide(confidence: float) -> str:
+    """按置信度分三档。"""
+    if confidence >= ROUTE_CONFIDENCE:
+        return "route"
+    if confidence >= CLARIFY_CONFIDENCE:
+        return "clarify"
+    return "handoff"
 
 
 # ── LLM 分类 prompt ────────────────────────────────────────────────
@@ -108,6 +142,7 @@ def _classify_llm(user_query: str) -> IntentResult | None:
             target_agent=target,
             confidence=float(data.get("confidence", 0.7)),
             classifier="llm",
+            decision=_decide(float(data.get("confidence", 0.7))),
         )
     except Exception:
         return None
@@ -157,6 +192,7 @@ def _classify_keyword(user_query: str) -> IntentResult:
         target_agent=best_agent,
         confidence=round(confidence, 2),
         classifier="keyword",
+        decision=_decide(round(confidence, 2)),
     )
 
 
