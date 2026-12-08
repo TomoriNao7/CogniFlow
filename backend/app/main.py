@@ -16,6 +16,7 @@ from app.api.websocket import router as ws_router
 from app.api.admin import router as admin_router
 from app.api.trace import router as trace_router
 from app.api.approvals import router as approvals_router
+from app.api.sse import router as sse_router
 
 
 @asynccontextmanager
@@ -72,18 +73,30 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from app.config import settings as _settings
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    # 收敛来源：原先是 ["*"] + allow_credentials=True 这个高危组合
+    # （任意站点可带 cookie 调接口）。现在只放行 WIDGET_ORIGINS 配的源，
+    # 未配置时为空列表 = 仅同源，本地联调把它填进 .env 即可。
+    allow_origins=[o.strip() for o in _settings.widget_origins.split(",") if o.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# P7 限流：Redis 令牌桶（按 user_id / IP），只拦会花钱或写数据的接口
+if _settings.ratelimit_enabled:
+    from app.core.ratelimit import rate_limit_middleware
+
+    app.middleware("http")(rate_limit_middleware)
 
 app.include_router(chat_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(trace_router, prefix="/api/v1")
 app.include_router(approvals_router, prefix="/api/v1")
+app.include_router(sse_router, prefix="/api/v1")
 app.include_router(ws_router, prefix="/ws")
 
 

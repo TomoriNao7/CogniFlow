@@ -112,6 +112,24 @@ class Settings:
     # 标定脚本跑完后回填这里（不在 router.py 里写死，避免两处阈值打架）。
     route_confidence: float = float(os.getenv("ROUTE_CONFIDENCE", "0.80"))
     clarify_confidence: float = float(os.getenv("CLARIFY_CONFIDENCE", "0.55"))
+
+    # ── P7 限流 ──────────────────────────────────────────────────────
+    # 令牌桶：容量 = 允许的突发次数，速率 = 每秒补充的令牌。
+    # 20 容量 / 0.33 每秒 ≈ 稳定 20 次/分钟，允许短时突发 20 次。
+    # 按 user_id 维度限流（不是租户——本项目无多租户载体）。
+    ratelimit_enabled: bool = os.getenv("RATELIMIT_ENABLED", "true").lower() in (
+        "1", "true", "yes", "on"
+    )
+    ratelimit_capacity: int = int(os.getenv("RATELIMIT_CAPACITY", "20"))
+    ratelimit_refill_per_second: float = float(
+        os.getenv("RATELIMIT_REFILL_PER_SECOND", "0.33")
+    )
+
+    # ── P7 CORS ──────────────────────────────────────────────────────
+    # 允许的来源（逗号分隔）。默认空 = 只允许同源，避免「* + credentials」
+    # 这个高危组合；本地联调时把 widget 地址填进 WIDGET_ORIGINS。
+    widget_origins: str = os.getenv("WIDGET_ORIGINS", "")
+
     # 权重互补（和恒为 1）。0.1/0.9 来自 83 条评估集的扫描：0.3 时 hit@1
     # 比 0.1 少命中 6 条，是噪声地板（1 条 ≈ 1.2pt）的 6 倍。
     bm25_weight: float = 0.1

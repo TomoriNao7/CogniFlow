@@ -488,3 +488,25 @@ class Approval(Base):
     decided_by: Mapped[Optional[int]] = mapped_column(ForeignKey("admin_users.id"), nullable=True)
     decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+# ── 高风险工具幂等（P7） ─────────────────────────────────────────────────
+
+class ToolIdempotency(Base):
+    """高风险工具的执行去重表：一张审批单只允许执行一次。
+
+    为什么要落库而不是只放 Redis：幂等是**资金安全**约束（重复退款 = 真金
+    白银），必须持久且可审计。Redis 挂掉不应该让系统变成「可以重复退款」。
+    ``idem_key`` 建唯一索引，并发下靠 It 兜住：先插入者执行，后插入者
+    直接读结果。
+    """
+
+    __tablename__ = "tool_idempotency"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 幂等键：{thread_id}:{approval_id}:{tool_name}，唯一约束在此列
+    idem_key: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 工具返回值的 JSON 快照（pending 占位 / 最终结果）
+    result_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

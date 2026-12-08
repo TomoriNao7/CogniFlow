@@ -24,6 +24,8 @@ from app.harness.approval import (
 )
 from app.harness.assemble import assemble_context, fallback_tool_context
 from app.harness.checkpointer import ensure_postgres_saver
+from app.harness.llm_stream import stream_chat_completion
+from app.harness.streaming import stream_hub
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
 from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
 from app.rag.reranker import Reranker
@@ -64,6 +66,9 @@ class AgentState(TypedDict):
     pending_approvals: list[dict[str, Any]]
     # approval_results：approval_id(str) → 是否批准，resume 前后跨节点共享
     approval_results: dict[str, bool]
+    # request_id：SSE 流标识（字符串可序列化）；非流式请求为空串。
+    # 用外部 stream_hub 注册表按它索引队列，避免把 asyncio.Queue 塞进 state。
+    request_id: str
 
 
 class DuringSalesAgent:
@@ -491,15 +496,20 @@ class DuringSalesAgent:
             # 兜底路径：工具结果以纯文本进 system（旧行为）
             messages.append({"role": "system", "content": fallback_tool_context(state["tool_results"])})
 
-        resp = await self.llm.chat.completions.create(
+        # P7：走了 SSE（request_id 已注册）就用真 token 流，否则保持原非流式调用。
+        usage: dict[str, Any] = {}
+        reply = await stream_chat_completion(
+            client=self.llm,
+            hub=stream_hub,
+            request_id=state.get("request_id"),
+            status_detail="正在生成售中答复",
+            usage_sink=usage,
             model=settings.during_sales_model,
             messages=messages,
             temperature=0.7,
             max_tokens=2048,
             extra_body=settings.thinking_extra(),
         )
-
-        reply = resp.choices[0].message.content or ""
         memory.add_turn("assistant", reply)
 
         # ── 转人工判定 ────────────────────────────────────────────
@@ -518,8 +528,9 @@ class DuringSalesAgent:
 
         state["final_response"] = reply
         state["trace"]["model"] = settings.during_sales_model
-        state["trace"]["prompt_tokens"] = resp.usage.prompt_tokens if resp.usage else 0
-        state["trace"]["completion_tokens"] = resp.usage.completion_tokens if resp.usage else 0
+        # 流式下 usage 来自末帧，非流式来自 resp.usage；统一从 usage_sink 取
+        state["trace"]["prompt_tokens"] = usage.get("prompt_tokens", 0)
+        state["trace"]["completion_tokens"] = usage.get("completion_tokens", 0)
         state["trace"]["generation_ms"] = int((time.monotonic() - t0) * 1000)
         return state
 
@@ -555,7 +566,18 @@ class DuringSalesAgent:
 
     # ── 对外 API ──────────────────────────────────────────────────────────
 
-    async def run(self, conversation_id: int, user_query: str, thread_id: str | None = None) -> AgentState:
+    async def run(
+        self,
+        conversation_id: int,
+        user_query: str,
+        thread_id: str | None = None,
+        request_id: str | None = None,
+    ) -> AgentState:
+        """执行一次 agent 流程。
+
+        ``request_id``（P7）：SSE 流标识。非空且已在 stream_hub 注册时，
+        ``_generate`` 走真 token 流并把事件推给端点；为空则保持非流式。
+        """
         tid = thread_id or str(conversation_id)
         initial: AgentState = {
             "conversation_id": conversation_id,
@@ -574,6 +596,7 @@ class DuringSalesAgent:
             "agent_name": "during_sales",
             "pending_approvals": [],
             "approval_results": {},
+            "request_id": request_id or "",
         }
         config = {"configurable": {"thread_id": tid}}
         # 图懒编译：checkpointer（PG）只能在 async 上下文构造，首次 run 时编译
