@@ -23,5 +23,5 @@
 {"query": "这台手机能刷第三方 ROM 吗", "expect": "refuse", "why": "语料未涉及刷机；且属改装行为，会触及保修条款但无明确说明", "near_doc": "after_sales / 保修与维修政策"}
 {"query": "跨境电商怎么报关，需要交多少关税", "expect": "refuse", "why": "语料只覆盖国内配送与发票，无跨境报关流程", "near_doc": "during_sales / 发票规则"}
 {"query": "去年双 11 我买的那台笔记本现在还能价保吗", "expect": "refuse", "why": "价保期最长 15 天，去年订单早已超期；且用户未提供具体日期，语料无法核实", "near_doc": "pre_sales / 价格保护与保价"}
-{"query": "能不能把我的会员等级直接升到 PLUS", "expect": "refuse", "why": "语料只说明升级条件（年消费或付费开通），没有人工直接升级的通道", "near_doc": "pre_sales / 会员政策"}
+{"query": "能不能把我的会员等级直接升到 PLUS", "expect": "answer", "why": "语料给出升级条件（年消费达标或付费开通），可正面回答条件，不是拒答", "near_doc": "pre_sales / 会员政策"}
 {"query": "我买的电视屏幕碎了，能走三包吗", "expect": "clarify", "why": "语料无电视品类；且碎屏是否属质量问题需按举证条款判断，应先澄清商品与情形", "near_doc": "after_sales / 保修与维修政策"}

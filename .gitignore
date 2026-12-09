@@ -32,6 +32,8 @@ data/.index/
 # 门控评测留痕（本地产物，不入库）
 backend/data/.eval/
 backend/data/.index/
+# P8 生成侧评测报告（本地实测产物，不入库；基线单独冻结在 eval/baselines.json）
+backend/eval/reports/
 
 # 项目文档
 前端设计规范.md

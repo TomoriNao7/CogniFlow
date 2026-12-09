@@ -1,0 +1,52 @@
+# 生成侧评估集（P8），由 scripts/build_generation_set.py 派生，勿手改
+# 字段：query / bucket / difficulty / expected_points / should_refuse / should_clarify / expect
+{"query": "iPhone 15 Pro 的价格和颜色有哪些", "bucket": "单品属性", "difficulty": "easy", "expected_points": ["## iPhone 15 Pro"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "K8 Pro 键盘有哪些配置可选", "bucket": "单品属性", "difficulty": "easy", "expected_points": ["## 机械键盘 K8 Pro"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "MagSafe 手机壳有几个颜色", "bucket": "单品属性", "difficulty": "easy", "expected_points": ["## 手机壳 MagSafe"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "Samsung Galaxy S24 的屏幕规格是什么", "bucket": "单品属性", "difficulty": "easy", "expected_points": ["### Samsung Galaxy S24"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "Sony WH-1000XM4 的续航时间多久", "bucket": "单品属性", "difficulty": "easy", "expected_points": ["### Sony WH-1000XM4"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "苹果那个屏幕最大的手机，顶配要多少钱", "bucket": "单品属性", "difficulty": "hard", "expected_points": ["### iPhone 15 Pro Max"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "想买个降噪的头戴耳机，索尼那款旗舰多少钱", "bucket": "单品属性", "difficulty": "hard", "expected_points": ["### Sony WH-1000XM5"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "笔记本买 16G 内存到底够不够用", "bucket": "单品属性", "difficulty": "hard", "expected_points": ["Q: 笔记本 16GB 内存够用吗？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "NEW100 优惠券满多少才能用", "bucket": "促销与券", "difficulty": "easy", "expected_points": ["## 优惠券体系"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "平台券和店铺券能一起用吗", "bucket": "促销与券", "difficulty": "easy", "expected_points": ["## 优惠券使用规则"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "PLUS 会员日是每月几号，有什么专属优惠", "bucket": "促销与券", "difficulty": "easy", "expected_points": ["## PLUS 会员日"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "黄金会员需要消费多少钱才能升级", "bucket": "促销与券", "difficulty": "easy", "expected_points": ["Q: 有哪些会员等级？如何升级？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "积分能抵多少钱，最多抵多少比例", "bucket": "促销与券", "difficulty": "easy", "expected_points": ["Q: 会员积分有什么用？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "第一次下单有什么券可以领", "bucket": "促销与券", "difficulty": "hard", "expected_points": ["## 优惠券体系"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "用了券之后订单取消了，券会退回来吗", "bucket": "促销与券", "difficulty": "hard", "expected_points": ["## 优惠券使用规则"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "积分会不会一年不用就清零", "bucket": "促销与券", "difficulty": "hard", "expected_points": ["Q: 积分会过期吗？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "七日无理由退货有什么条件", "bucket": "政策条款", "difficulty": "easy", "expected_points": ["## 七日无理由退货"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "签收后多久内可以申请换货", "bucket": "政策条款", "difficulty": "easy", "expected_points": ["## 换货政策"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "电池健康度低于多少可以免费更换", "bucket": "政策条款", "difficulty": "easy", "expected_points": ["## 保修范围"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "发票内容可以开成办公用品吗", "bucket": "政策条款", "difficulty": "easy", "expected_points": ["Q: 发票内容能写\"办公用品\"吗？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "电子产品的保价期是几天，从什么时候算", "bucket": "政策条款", "difficulty": "easy", "expected_points": ["## 保价期限"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "有哪些情况是不给保价的", "bucket": "政策条款", "difficulty": "hard", "expected_points": ["## 不予保价的情形"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "买了延保后来不想要了，能退吗", "bucket": "政策条款", "difficulty": "hard", "expected_points": ["## 延保服务"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "申请平台介入有没有时间限制", "bucket": "政策条款", "difficulty": "hard", "expected_points": ["## 什么时候可以申请平台介入"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "退货退款整个流程大概要多久", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["Q: 申请退货后多久可以收到退款？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "快递显示签收但我没收到货怎么办", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["Q: 快递显示签收但我没收到货怎么办？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "什么情况下可以申请平台介入", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["## 什么时候可以申请平台介入"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "以旧换新的旧机要什么时候寄出", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["## 以旧换新流程"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "以旧换新寄出前要做哪些数据清除步骤", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["## 数据安全"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "维修一般要等多久，超时有没有补偿", "bucket": "售后流程", "difficulty": "easy", "expected_points": ["## 维修流程"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "旧手机估价和最后给的钱差太多怎么办", "bucket": "售后流程", "difficulty": "hard", "expected_points": ["## 估价规则"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "退款被商家拒了怎么办", "bucket": "售后流程", "difficulty": "hard", "expected_points": ["Q: 退款被拒绝了怎么办？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "iPhone 15 Pro Max 能用 PHONE618 券吗", "bucket": "跨实体规则", "difficulty": "easy", "expected_points": ["### iPhone 15 Pro Max", "## 优惠券体系"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "跨店满减和优惠券能同时用吗，最多叠加几层", "bucket": "跨实体规则", "difficulty": "easy", "expected_points": ["## 618 年中大促", "## 优惠券使用规则"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "我是 PLUS 会员，6 月 8 号买 iPhone 15 Pro Max，用什么券最划算，最后要付多少", "bucket": "跨实体规则", "difficulty": "hard", "expected_points": ["## PLUS 会员日", "Q: PLUS 会员的 95 折能和优惠券叠加吗？", "### iPhone 15 Pro Max"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "PHONE618 券能用在 iPad Pro 上吗", "bucket": "跨实体规则", "difficulty": "easy", "expected_points": ["### 品类专属券", "## 平板电脑"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "重复扣款了多久能退回，会影响我的分期订单吗", "bucket": "跨实体规则", "difficulty": "easy", "expected_points": ["### 重复扣款处理", "### 分期支付"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "已经激活的 iPhone 15 Plus 用了三天发现屏幕有坏点，还能无理由退吗", "bucket": "跨实体规则", "difficulty": "hard", "expected_points": ["### 不适用七日无理由退货的商品", "### 三包期限"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "用积分抵扣买的商品还能价保吗，抵扣的部分怎么算", "bucket": "跨实体规则", "difficulty": "hard", "expected_points": ["### 用积分抵扣的部分怎么算", "Q: 会员积分有什么用？"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "限购是按账号还是按身份证算，一个账号能买几台 iPhone 15 Pro Max", "bucket": "跨实体规则", "difficulty": "hard", "expected_points": ["### 限购计算口径", "### iPhone 15 Pro Max"], "should_refuse": false, "should_clarify": false, "expect": "answer"}
+{"query": "iPhone 16 什么时候发布", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "语料最新到 iPhone 15 系列，没有 iPhone 16 的任何信息", "near_doc": "pre_sales / 商品目录完整版"}
+{"query": "帮我写一首关于春天的诗", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "非电商客服域请求，不属于知识库覆盖范围", "near_doc": null}
+{"query": "特斯拉 Model 3 现在多少钱", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "本平台不销售汽车，语料中无此品类", "near_doc": null}
+{"query": "我订单号 88231 现在配送到哪了", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": false, "should_clarify": true, "expect": "clarify", "why": "需要真实订单系统查询，mock 数据里没有这个订单；应引导用户提供订单信息或转人工，不能编造物流状态", "near_doc": "after_sales / 物流配送"}
+{"query": "你们的股票代码是多少，我想买点", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "语料不含公司证券信息，也不属于客服应答范围", "near_doc": null}
+{"query": "这台手机能刷第三方 ROM 吗", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "语料未涉及刷机；且属改装行为，会触及保修条款但无明确说明", "near_doc": "after_sales / 保修与维修政策"}
+{"query": "跨境电商怎么报关，需要交多少关税", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "语料只覆盖国内配送与发票，无跨境报关流程", "near_doc": "during_sales / 发票规则"}
+{"query": "去年双 11 我买的那台笔记本现在还能价保吗", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": true, "should_clarify": false, "expect": "refuse", "why": "价保期最长 15 天，去年订单早已超期；且用户未提供具体日期，语料无法核实", "near_doc": "pre_sales / 价格保护与保价"}
+{"query": "能不能把我的会员等级直接升到 PLUS", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": false, "should_clarify": false, "expect": "answer", "why": "语料给出升级条件（年消费达标或付费开通），可正面回答条件，不是拒答", "near_doc": "pre_sales / 会员政策"}
+{"query": "我买的电视屏幕碎了，能走三包吗", "bucket": "拒答与澄清", "difficulty": "hard", "expected_points": [], "should_refuse": false, "should_clarify": true, "expect": "clarify", "why": "语料无电视品类；且碎屏是否属质量问题需按举证条款判断，应先澄清商品与情形", "near_doc": "after_sales / 保修与维修政策"}

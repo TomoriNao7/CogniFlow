@@ -106,7 +106,16 @@ class Settings:
     # 仅为兼容 admin 接口，不再参与任何判定。
     similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.75"))
 
-    # ── P6 意图三档阈值 ──────────────────────────────────────────────
+    # ── P8 生成侧出厂质检（Answer Verify）──────────────────────────
+    # 生成之后、发用户之前对文本做确定性校验（硬事实出处 / 绝对承诺 /
+    # 内部口径 / 无据结论 / 空答）。中文注释里的「出厂」指答案离开 Agent 前。
+    # enabled=false 时 verify 节点直接判 OK，用于对照组与排查误拦。
+    answer_verify_enabled: bool = os.getenv("ANSWER_VERIFY_ENABLED", "true").lower() in (
+        "1", "true", "yes", "on"
+    )
+    # 最多重写次数：1 表示「REVISE 只救一次」，再不过就 REFUSE 转人工。
+    # 不设大值：重写每轮多一次生成成本，且第二次仍不合规说明问题在证据而非措辞。
+    answer_verify_max_rewrites: int = int(os.getenv("ANSWER_VERIFY_MAX_REWRITES", "1"))
     # 置信度分三档：≥route 直接路由；≥clarify 反问澄清；<clarify 转人工。
     # 初始值来自「宁可反问也不硬路由」的保守取向，尚未用评估集标定；
     # 标定脚本跑完后回填这里（不在 router.py 里写死，避免两处阈值打架）。

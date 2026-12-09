@@ -28,6 +28,7 @@ from app.harness.llm_stream import stream_chat_completion
 from app.harness.streaming import stream_hub
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
 from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
+from app.rag.answer_verify import VERIFY_REFUSAL, answer_verifier
 from app.rag.reranker import Reranker
 from app.rag.retriever import HybridRetriever
 from app.tools.registry import tool_registry
@@ -69,6 +70,14 @@ class AgentState(TypedDict):
     # request_id：SSE 流标识（字符串可序列化）；非流式请求为空串。
     # 用外部 stream_hub 注册表按它索引队列，避免把 asyncio.Queue 塞进 state。
     request_id: str
+    # ── P8 出厂质检（Answer Verify）───────────────────────────
+    # verdict：OK / REVISE / REFUSE；issues 落 trace 便于回放
+    verify_verdict: str
+    verify_issues: list[dict[str, Any]]
+    # hint：REVISE 时给 _generate 的重写约束；非空表示这是第二次生成
+    verify_hint: str
+    # retried：只重写一次，防死循环
+    verify_retried: bool
 
 
 class PreSalesAgent:
@@ -119,6 +128,7 @@ class PreSalesAgent:
         workflow.add_node("await_approval", self._await_approval)
         workflow.add_node("call_tools", self._call_tools)
         workflow.add_node("generate", self._generate)
+        workflow.add_node("verify", self._verify)
 
         workflow.set_entry_point("retrieve")
         workflow.add_edge("retrieve", "rerank")
@@ -146,7 +156,13 @@ class PreSalesAgent:
             {"wait": "await_approval", "tools": "call_tools"},
         )
         workflow.add_edge("call_tools", "generate")
-        workflow.add_edge("generate", END)
+        # P8 出厂质检：generate → verify；REVISE 回 generate 重写一次
+        workflow.add_edge("generate", "verify")
+        workflow.add_conditional_edges(
+            "verify",
+            self._after_verify,
+            {"rewrite": "generate", "end": END},
+        )
 
         return workflow.compile(
             checkpointer=await ensure_postgres_saver()  # P6: 状态落 PG，跨进程可恢复（async 上下文构造）
@@ -486,11 +502,16 @@ class PreSalesAgent:
             for k, v in ctx_stats.items() if k != "budget_error"
         }
 
-        memory.add_turn("user", state["user_query"])
-        await memory.summarize_async()  # 达到阈值时用 LLM 压缩摘要
+        # P8：重写轮次不再重复记 user 轮次（同一轮问句只入记忆一次）；
+        # 质检给出的重写约束作为一条 system 消息追加进本轮上下文。
+        if not state.get("verify_hint"):
+            memory.add_turn("user", state["user_query"])
+            await memory.summarize_async()  # 达到阈值时用 LLM 压缩摘要
 
         # 会话轮次（L4 逐字层）作为消息，而非塞进 system
         messages = memory.to_messages(system_prompt)
+        if state.get("verify_hint"):
+            messages.append({"role": "system", "content": state["verify_hint"]})
         if state["tool_results"] and ctx_stats["budget_error"]:
             # 兜底路径：工具结果以纯文本进 system（旧行为）
             messages.append({"role": "system", "content": fallback_tool_context(state["tool_results"])})
@@ -510,7 +531,8 @@ class PreSalesAgent:
             max_tokens=2048,
             extra_body=settings.thinking_extra(),
         )
-        memory.add_turn("assistant", reply)
+        # 回答先不写记忆：等 verify 判定通过（或降级拒答）后再落库，
+        # 避免被 REVISE 驳回的版本污染对话历史（见 _verify）。
 
         # ── 转人工判定 ────────────────────────────────────────────
         # 1. 用户明确要求人工
@@ -537,6 +559,90 @@ class PreSalesAgent:
         state["trace"]["completion_tokens"] = usage.get("completion_tokens", 0)
         state["trace"]["generation_ms"] = int((time.monotonic() - t0) * 1000)
         return state
+
+    async def _verify(self, state: AgentState) -> AgentState:
+        """P8 出厂质检：回答发用户前做一次确定性校验（R1~R5）。
+
+        为什么放在 generate 之后：gate 只能判「证据够不够」，判不了「话有没有
+        说过头」；数字编造、绝对承诺、内部泄露都发生在生成侧。
+        重写只做一次：REVISE 时把问题清单塞进 verify_hint，条件边回到 generate；
+        再不过就 REFUSE 走固定安全话术并转人工，不做无限循环。
+        """
+        t0 = time.monotonic()
+        # 开关关掉时直接放行：留一条可比对的对照组路径，也便于排查误拦。
+        if not settings.answer_verify_enabled:
+            state["verify_verdict"] = "OK"
+            return state
+
+        # 门控已拒答 / 已被本节点拒答：固定话术无需再验（避免 R4 误判安全话术）
+        if state.get("handoff") and state.get("handoff_reason") in (
+            "insufficient_evidence",
+            "answer_verify_refused",
+        ):
+            state["verify_verdict"] = "OK"
+            return state
+
+        contexts = [d["content"] for d in state["retrieved_docs"]]
+        contexts += [json.dumps(tr, ensure_ascii=False) for tr in state["tool_results"]]
+        result = answer_verifier.verify(state["final_response"], contexts)
+
+        state["verify_verdict"] = result.verdict
+        state["verify_issues"] = [
+            {"code": i.code, "message": i.message, "detail": i.detail} for i in result.issues
+        ]
+        state["trace"]["answer_verify"] = {
+            "verdict": result.verdict,
+            "codes": result.codes(),
+            "issues": state["verify_issues"],
+            "retried": bool(state.get("verify_retried")),
+            "ms": int((time.monotonic() - t0) * 1000),
+        }
+
+        memory = memory_store.get_or_create(
+            state["conversation_id"],
+            max_turns=settings.max_conversation_turns,
+            summary_trigger=settings.summary_trigger_turns,
+        )
+
+        if result.verdict == "REFUSE":
+            state["final_response"] = VERIFY_REFUSAL
+            state["handoff"] = True
+            state["handoff_reason"] = "answer_verify_refused"
+            memory.add_turn("assistant", state["final_response"])
+            if hasattr(memory_store, "persist"):
+                memory_store.persist(memory)
+            return state
+
+        if (
+            result.verdict == "REVISE"
+            and settings.answer_verify_max_rewrites > 0
+            and not state.get("verify_retried")
+        ):
+            # 只重写一次：置标记，条件边走回 generate
+            state["verify_retried"] = True
+            state["verify_hint"] = answer_verifier.build_rewrite_hint(result)
+            return state
+
+        # OK；或重写后仍 REVISE → 降级为转人工，不再继续生成
+        if result.verdict == "REVISE":
+            state["final_response"] = VERIFY_REFUSAL
+            state["handoff"] = True
+            state["handoff_reason"] = "answer_verify_refused"
+            # 清空约束：否则 _after_verify 仍认为可以重写 → 死循环
+            state["verify_hint"] = ""
+            # 对外记最终处置 REFUSE；原始 REVISE 单独留档，统计与排查互不干扰
+            state["verify_verdict"] = "REFUSE"
+            state["trace"].setdefault("answer_verify", {})["downgraded_from"] = "REVISE"
+        memory.add_turn("assistant", state["final_response"])
+        if hasattr(memory_store, "persist"):
+            memory_store.persist(memory)
+        return state
+
+    def _after_verify(self, state: AgentState) -> str:
+        """verify 之后的分流：还有重写机会就回 generate，否则结束。"""
+        if state.get("verify_verdict") == "REVISE" and state.get("verify_hint"):
+            return "rewrite"
+        return "end"
 
     # ── 条件边 ────────────────────────────────────────────────────
 
@@ -605,6 +711,10 @@ class PreSalesAgent:
             "pending_approvals": [],
             "approval_results": {},
             "request_id": request_id or "",
+            "verify_verdict": "",
+            "verify_issues": [],
+            "verify_hint": "",
+            "verify_retried": False,
         }
         config = {"configurable": {"thread_id": tid}}
         # 图懒编译：checkpointer（PG）只能在 async 上下文构造，首次 run 时编译

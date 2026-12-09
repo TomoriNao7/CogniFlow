@@ -15,7 +15,9 @@
 
 口径
 ----
-- 应拒样本：``backend/eval/queries_no_answer.jsonl`` 10 条（refuse 8 / clarify 2）
+- 应拒样本：``backend/eval/queries_no_answer.jsonl`` 9 条（refuse 7 / clarify 2）
+  （原 10 条中「升 PLUS」在 P8 已修正为 answer：语料含会员升级条件，
+  不再是无答案样本，从应拒口径剔除，行保留在文件里作留档。）
 - 有答案样本：``backend/eval/queries.jsonl`` 83 条（这里只关心「不该被拒」）
 - ``clarify`` 与 ``refuse`` 同归「不该放行」一类：门控没有单独的澄清态，
   澄清动作由 Agent 的 handoff 承担。
@@ -65,7 +67,11 @@ def load_no_answer() -> list[dict]:
                 continue
             q = json.loads(line)
             assert q.get("query"), f"第 {i} 行缺 query"
-            assert q.get("expect") in ("refuse", "clarify"), f"第 {i} 行 expect 非法"
+            assert q.get("expect") in ("refuse", "clarify", "answer"), f"第 {i} 行 expect 非法"
+            # P8 修正：该问句语料里已有答案（会员升级条件），不再是无答案样本，
+            # 从应拒集剔除，只留 refuse/clarify 参与拒答率口径；行保留在文件里作留档。
+            if q.get("expect") == "answer":
+                continue
             items.append(q)
     return items
 

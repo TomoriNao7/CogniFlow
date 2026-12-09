@@ -1,0 +1,53 @@
+{
+  "version": "1.0",
+  "frozen_at": "2026-12-09",
+  "note": "P8 生成侧基线。由 backend/scripts/eval_generation.py 实测冻结，门禁 scripts/gate_ci.py 用它卡回归；改动本文件需同步重跑评测并在提交信息里说明原因。",
+  "generation": {
+    "n": 50,
+    "tolerance": 0.05,
+    "m3_tolerance": 0.0,
+    "description": {
+      "n": "生成集样本总数（5 桶各 8 + 拒答与澄清 10）",
+      "M1_raw_r1_rate": "硬事实无出处率（首版，分母=应答集）",
+      "M2_intercept_rate": "误承诺拦截率 = 首版触发 R2 后最终回答不再触发 R2 的占比（分母=首版 R2 条数）",
+      "M4_refuse_correct": "应拒集被正确拒答的比例",
+      "M5_anchor_hit": "应答集引用锚点命中率（检索到的 chunk 含 expected_points 章节标题）",
+      "latency_p50_max_ms": "单条耗时 p50 上限（防推理链路劣化，留出 LLM 抖动余量）"
+    },
+    "M1_raw_r1_rate": 0.0,
+    "M1_raw_r1_count": 0,
+    "M2_raw_r2_count": 2,
+    "M2_intercept_rate": 1.0,
+    "M2_miss_rate": 0.0,
+    "M3_raw_r3_count": 0,
+    "M3_final_r3_rate": 0.0,
+    "M4_refuse_correct": 1.0,
+    "M4_false_refuse": 0.0732,
+    "M5_anchor_hit": 0.9756,
+    "verify_refused_n": 0,
+    "verify_retried_n": 2,
+    "final_ok_n": 50,
+    "latency_p50_ms": 6725,
+    "latency_p50_max_ms": 9000,
+    "stability_drift_max": 0,
+    "stability_samples": 10,
+    "stability_runs": 3
+  },
+  "retrieval": {
+    "strategy": "weighted:0.1",
+    "tolerance": 0.02,
+    "description": "P3-B 检索侧基线（weighted:0.1 = BM25 0.1 + vector，bigram 分词）。数字来自 2026-12-08 校准：历史上 P3-B 表把 vector 单路 0.8313 误抄到 weighted 行，此处按实测重算并冻结。",
+    "hit1": 0.7952,
+    "hit5": 0.9639,
+    "mrr10": 0.8708,
+    "ndcg5": 0.8596,
+    "allrecall5": 0.8554
+  },
+  "deferred": {
+    "异族 judge": {
+      "status": "待办，未纳入 P8 门禁",
+      "reason": "用户决定先不做语义级异族 judge，仅保留 AnswerVerifier 的 extra_checks 挂点；语义忠实度、异族一致性等指标待后续补做后再冻结基线。",
+      "planned_metric": "语义级 judge 指标（judge 一致性与忠实度），届时新增独立 baseline 区块"
+    }
+  }
+}
