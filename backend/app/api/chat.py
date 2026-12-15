@@ -203,6 +203,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
             conversation_id=conv_id,
             user_query=clean_msg,
             thread_id=str(conv_id),
+            page_context=req.context,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Agent error: {exc}")

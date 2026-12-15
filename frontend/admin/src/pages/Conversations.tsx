@@ -1,78 +1,88 @@
-import { useEffect, useState } from 'react';
-import { Eye } from 'lucide-react';
-import Card from '../components/ui/Card';
-import Badge from '../components/ui/Badge';
-import Table from '../components/ui/Table';
-import Modal from '../components/ui/Modal';
-import { fetchConversations, fetchConversationMessages, type ConvRow, type ConvMessages } from '../api/admin';
+/* ============================================================================
+   Conversations · 会话工作台
+   测试对话（内嵌 ChatPanel）+ 会话反馈列表。
+   ========================================================================== */
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { MessageSquareText, Trash2 } from 'lucide-react';
+import { Card, Button, Empty, Badge, toast, ChatPanel } from '@cogniflow/shared';
 
-const STATUS_MAP: Record<string, { label: string; variant: 'success' | 'warning' | 'accent' }> = {
-  active:  { label: '进行中', variant: 'accent' },
-  closed:  { label: '已结束', variant: 'success' },
-  handoff: { label: '已转人工', variant: 'warning' },
+const SESSIONS = [
+  { id: 'S-2041', user: '预购 iPhone 15 Pro 的发货时间', status: 'answered', feedback: 1, time: '14:32' },
+  { id: 'S-2040', user: '会员积分怎么兑换优惠券', status: 'revised', feedback: 1, time: '14:08' },
+  { id: 'S-2039', user: '激活过的耳机能退货吗', status: 'refused', feedback: 0, time: '13:51' },
+  { id: 'S-2038', user: '这个促销能不能叠加使用', status: 'answered', feedback: 0, time: '13:22' },
+];
+
+const STATUS_TONE: Record<string, 'ok' | 'warn' | 'ai'> = {
+  answered: 'ok',
+  revised: 'warn',
+  refused: 'ai',
 };
 
 export default function Conversations() {
-  const [rows, setRows] = useState<ConvRow[]>([]);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [msgs, setMsgs] = useState<ConvMessages | null>(null);
+  const [sessions, setSessions] = useState(SESSIONS);
 
-  useEffect(() => {
-    fetchConversations().then(r => setRows(r.rows)).catch(() => {});
-  }, []);
-
-  const openDetail = (conv: ConvRow) => {
-    fetchConversationMessages(conv.id).then(setMsgs).catch(() => {});
-    setDetailOpen(true);
+  const remove = (id: string) => {
+    setSessions((list) => list.filter((s) => s.id !== id));
+    toast.info('已清除该会话');
   };
 
-  const columns = [
-    { key: 'id', header: 'ID', width: '60px', render: (r: ConvRow) => <span className="font-mono text-sm">#{r.id}</span> },
-    { key: 'title', header: '标题', render: (r: ConvRow) => <span className="font-medium">{r.title}</span> },
-    { key: 'agent_name', header: 'Agent', render: (r: ConvRow) => <Badge variant="default">{r.agent_name}</Badge> },
-    { key: 'status', header: '状态', width: '90px', render: (r: ConvRow) => {
-      const s = STATUS_MAP[r.status] || { label: r.status, variant: 'default' as const };
-      return <Badge variant={s.variant}>{s.label}</Badge>;
-    }},
-    { key: 'message_count', header: '消息', width: '60px', render: (r: ConvRow) => <span className="font-mono text-sm">{r.message_count}</span> },
-    { key: 'last_message_at', header: '最后消息', width: '160px', render: (r: ConvRow) => <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>{r.last_message_at ?? '-'}</span> },
-    { key: 'actions', header: '', width: '50px', render: (r: ConvRow) => (
-      <button onClick={() => openDetail(r)} className="p-1 rounded hover:bg-[var(--bg-tertiary)]" style={{ color: 'var(--text-secondary)' }}>
-        <Eye size={14} />
-      </button>
-    )},
-  ];
-
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>对话记录</h1>
-      <Card>
-        {rows.length === 0 ? (
-          <p className="text-sm py-8 text-center" style={{ color: 'var(--text-disabled)' }}>暂无对话记录，通过 Widget 或 Agent 测试发送消息后刷新页面</p>
-        ) : (
-          <Table columns={columns} data={rows} />
-        )}
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      {/* 左：测试对话 */}
+      <Card
+        title="对话测试"
+        extra={<Badge tone="ai">规则质检实时生效</Badge>}
+        bodyClassName="p-0 flex-1 min-h-[600px] flex flex-col"
+      >
+        <ChatPanel
+          sessionKey="admin-test"
+          title="客服会话测试"
+          quickReplies={['iPhone 15 Pro 的价格', '会员怎么升级 PLUS', '激活后能退货吗', '退货运费谁承担']}
+        />
       </Card>
 
-      <Modal open={detailOpen} onClose={() => setDetailOpen(false)} title="对话回放" width="700px">
-        {msgs?.messages?.length ? (
-          <div className="flex flex-col gap-3 max-h-96 overflow-y-auto">
-            {msgs.messages.map((m) => (
-              <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className="max-w-[75%] px-3 py-2 rounded text-sm whitespace-pre-wrap" style={{
-                  background: m.role === 'user' ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
-                  color: m.role === 'user' ? '#0A0E14' : 'var(--text-primary)',
-                  borderRadius: m.role === 'user' ? '12px 4px 12px 12px' : '4px 12px 12px 12px',
-                }}>
-                  {m.content}
+      {/* 右：会话列表 */}
+      <Card
+        title="会话记录"
+        extra={<Badge tone="primary">{sessions.length}</Badge>}
+        bodyClassName="p-2 space-y-1.5"
+        footer={
+          <Button variant="ghost" size="sm" className="w-full" onClick={() => toast.info('反馈汇总已记录')}>
+            查看反馈汇总
+          </Button>
+        }
+      >
+        {sessions.length === 0 && <Empty icon={<MessageSquareText className="w-7 h-7" />} text="暂无会话" />}
+        {sessions.map((s) => (
+          <motion.div
+            key={s.id}
+            layout
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="group p-3 rounded-cg-sm hover:bg-bg-soft transition-colors cursor-pointer"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-medium text-text-muted">{s.id}</span>
+                  <Badge tone={STATUS_TONE[s.status]}>{s.status}</Badge>
                 </div>
+                <p className="text-sm text-text-soft truncate">{s.user}</p>
+                <p className="text-[10px] text-faint mt-0.5">{s.time} · 反馈 {s.feedback}</p>
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm py-8 text-center" style={{ color: 'var(--text-disabled)' }}>加载中…</p>
-        )}
-      </Modal>
+              <button
+                onClick={() => remove(s.id)}
+                className="p-1 text-faint hover:text-danger opacity-0 group-hover:opacity-100 transition-all"
+                aria-label="删除会话"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </motion.div>
+        ))}
+      </Card>
     </div>
   );
 }

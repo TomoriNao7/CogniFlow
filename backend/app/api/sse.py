@@ -159,6 +159,7 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                     user_query=clean_msg,
                     thread_id=str(conv_id),
                     request_id=request_id,
+                    page_context=req.context,
                 )
             )
 

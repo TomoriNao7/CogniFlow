@@ -1,73 +1,112 @@
+/* ============================================================================
+   Login · 后台登录
+   浅色品牌登录页，左侧品牌区 + 右侧表单，无载体设计（本地登录态）。
+   ========================================================================== */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Eye, EyeOff } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Bot, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { Button, Input, ToastContainer, toast } from '@cogniflow/shared';
 
 export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
-  const [error, setError] = useState('');
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    const ok = await login(username, password);
-    if (ok) navigate('/');
-    else setError('登录失败，请检查用户名和密码');
+    if (!username) {
+      toast.error('请输入用户名');
+      return;
+    }
+    login(username, password);
+    toast.success('登录成功');
+    navigate('/');
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center geo-bg">
-      <div className="card" style={{ width: '400px' }}>
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 flex items-center justify-center rounded-full mb-4 animate-glow-pulse"
-               style={{ background: 'var(--accent-primary)' }}>
-            <Bot size={28} color="#0A0E14" />
+    <div className="min-h-screen flex bg-bg">
+      {/* 品牌区 */}
+      <div className="hidden lg:flex flex-col justify-between w-[44%] p-10 bg-gradient-to-br from-primary to-ai relative overflow-hidden">
+        <div className="absolute inset-0 opacity-20 cg-grid" />
+        <div className="relative flex items-center gap-2.5 text-white">
+          <div className="w-9 h-9 rounded-cg-xs bg-white/20 flex items-center justify-center backdrop-blur">
+            <Sparkles className="w-5 h-5" />
           </div>
-          <h1 className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>CogniFlow</h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>电商智能客服管理平台</p>
+          <span className="text-base font-semibold">CogniFlow</span>
         </div>
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>用户名</label>
-            <input
-              value={username} onChange={(e) => setUsername(e.target.value)}
-              className="px-3 py-2.5 text-sm rounded transition-colors"
-              style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', color: 'var(--text-primary)' }}
-              placeholder="请输入用户名" autoFocus
-            />
+        <div className="relative space-y-4 text-white">
+          <h2 className="text-2xl font-semibold leading-snug">
+            Agentic RAG<br />客服 Agent 运营控制台
+          </h2>
+          <p className="text-sm text-white/80 max-w-sm">
+            规则质检 + 确定性评测 + CI 门禁，让每一次回答可观测、可回放、可度量。
+          </p>
+          <div className="flex flex-wrap gap-2 pt-2">
+            {['总览', '会话工作台', '审批中心', 'Trace 回放', '知识库', '评测看板', '配置'].map((t) => (
+              <span key={t} className="px-3 py-1.5 rounded-cg-full bg-white/15 text-xs backdrop-blur">
+                {t}
+              </span>
+            ))}
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>密码</label>
-            <div className="relative">
-              <input
-                type={showPwd ? 'text' : 'password'}
-                value={password} onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2.5 pr-10 text-sm rounded transition-colors"
-                style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', color: 'var(--text-primary)' }}
-                placeholder="请输入密码"
-              />
-              <button type="button" onClick={() => setShowPwd(!showPwd)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2"
-                      style={{ color: 'var(--text-secondary)' }}>
-                {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </div>
-          {error && <p className="text-xs" style={{ color: 'var(--accent-danger)' }}>{error}</p>}
-          <button
-            type="submit"
-            className="w-full py-2.5 text-sm font-semibold rounded mt-2 transition-all hover:shadow-[var(--glow-accent)]"
-            style={{ background: 'var(--accent-primary)', color: '#0A0E14' }}
-          >
-            登 录
-          </button>
-        </form>
+        </div>
+        <div className="relative text-white/60 text-xs">规则质检 · 生成评测 · 门禁</div>
       </div>
+
+      {/* 表单区 */}
+      <div className="flex-1 flex items-center justify-center p-6">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="w-full max-w-sm bg-card border border-line rounded-cg shadow-cg-lg p-7"
+        >
+          <div className="flex flex-col items-center gap-2 mb-6 lg:hidden">
+            <div className="w-11 h-11 rounded-cg-xs bg-gradient-to-br from-primary to-ai flex items-center justify-center text-white">
+              <Bot className="w-6 h-6" />
+            </div>
+            <h1 className="text-lg font-semibold text-text">CogniFlow</h1>
+          </div>
+
+          <h2 className="text-lg font-semibold text-text mb-1">欢迎回来</h2>
+          <p className="text-sm text-faint mb-6">登录运营控制台，管理客服与评测</p>
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <Input
+              label="用户名"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="请输入用户名"
+              autoFocus
+            />
+            <div>
+              <Input
+                label="密码"
+                type={showPwd ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="请输入密码"
+                suffix={
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="text-text-muted hover:text-text"
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+              />
+            </div>
+            <Button type="submit" variant="primary" size="lg" className="w-full">
+              登录
+            </Button>
+          </form>
+        </motion.div>
+      </div>
+      <ToastContainer />
     </div>
   );
 }

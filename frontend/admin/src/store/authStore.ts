@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { AdminUser } from '../types';
+
+/** admin 用户（后端就绪前为 Mock 结构） */
+interface AdminUser {
+  id: number;
+  username: string;
+  role: string;
+}
 
 interface AuthState {
   user: AdminUser | null;

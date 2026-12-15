@@ -1,0 +1,12 @@
+{
+  "name": "cogniflow-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev:admin": "pnpm --filter @cogniflow/admin dev",
+    "dev:client": "pnpm --filter @cogniflow/client dev",
+    "build:admin": "pnpm --filter @cogniflow/admin build",
+    "build:client": "pnpm --filter @cogniflow/client build"
+  }
+}

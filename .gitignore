@@ -42,6 +42,7 @@ backend/eval/reports/
 
 # Node
 node_modules/
+*.tsbuildinfo
 
 # 原型（静态原型页 + 截图，不入库）
 prototype/

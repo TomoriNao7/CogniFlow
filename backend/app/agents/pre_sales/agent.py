@@ -25,6 +25,7 @@ from app.harness.approval import (
 from app.harness.assemble import assemble_context, fallback_tool_context
 from app.harness.checkpointer import ensure_postgres_saver
 from app.harness.llm_stream import stream_chat_completion
+from app.harness.page_context import build_page_context_block
 from app.harness.streaming import stream_hub
 from app.core.resilience import retry_with_backoff, is_retryable, circuit_check
 from app.rag.quality_gate import REFUSE, REWRITE, GateDecision, QualityGate
@@ -78,6 +79,10 @@ class AgentState(TypedDict):
     verify_hint: str
     # retried：只重写一次，防死循环
     verify_retried: bool
+    # ── 方案甲：客户端页面上下文 ───────────────────────────────
+    # 随 ChatRequest.context 传入，作为背景 system 消息注入生成阶段；
+    # 不是检索证据，不进入 Answer Verify 的 contexts。
+    page_context: dict[str, Any]
 
 
 class PreSalesAgent:
@@ -512,6 +517,11 @@ class PreSalesAgent:
         messages = memory.to_messages(system_prompt)
         if state.get("verify_hint"):
             messages.append({"role": "system", "content": state["verify_hint"]})
+        # 方案甲：页面上下文只作背景注入，不进检索证据链
+        if state.get("page_context"):
+            page_block = build_page_context_block(state["page_context"])
+            if page_block:
+                messages.append({"role": "system", "content": page_block})
         if state["tool_results"] and ctx_stats["budget_error"]:
             # 兜底路径：工具结果以纯文本进 system（旧行为）
             messages.append({"role": "system", "content": fallback_tool_context(state["tool_results"])})
@@ -682,6 +692,7 @@ class PreSalesAgent:
         user_query: str,
         thread_id: str | None = None,
         request_id: str | None = None,
+        page_context: dict[str, Any] | None = None,
     ) -> AgentState:
         """执行一次 agent 流程。
 
@@ -715,6 +726,7 @@ class PreSalesAgent:
             "verify_issues": [],
             "verify_hint": "",
             "verify_retried": False,
+            "page_context": dict(page_context or {}),
         }
         config = {"configurable": {"thread_id": tid}}
         # 图懒编译：checkpointer（PG）只能在 async 上下文构造，首次 run 时编译

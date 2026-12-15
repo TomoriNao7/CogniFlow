@@ -1,0 +1,63 @@
+/* ============================================================================
+   CogniFlow 设计系统 · 设计 Token
+   主题色：靛蓝 #5B5FEF（主色）× 青绿 #0EA5A0（AI 辅色）× 珊瑚 #FF7A59（强调）
+   不套用原 admin 的深色青蓝，也不照搬 prototype 的橙紫。
+   所有组件只引用这里的 CSS 变量，不写死色值。
+   ========================================================================== */
+
+:root {
+  /* 主色 · 靛蓝 */
+  --cg-primary: #5b5fef;
+  --cg-primary-weak: #eef0fe;
+  --cg-primary-deep: #4a4dd6;
+  --cg-primary-soft: #c7c9fb;
+
+  /* 辅色 · 青绿（AI 智能标识） */
+  --cg-ai: #0ea5a0;
+  --cg-ai-weak: #e6f7f6;
+  --cg-ai-deep: #0b8480;
+
+  /* 强调 · 珊瑚（关键引导 / 待办） */
+  --cg-accent: #ff7a59;
+  --cg-accent-weak: #fff0ec;
+  --cg-accent-deep: #e5603f;
+
+  /* 语义色 */
+  --cg-ok: #22a06b;
+  --cg-ok-weak: #e8f6ef;
+  --cg-warn: #e8a33d;
+  --cg-warn-weak: #fcf3e4;
+  --cg-danger: #e5544b;
+  --cg-danger-weak: #fdecee;
+  --cg-info: #4a7bd8;
+  --cg-info-weak: #ebf1fb;
+
+  /* 中性色 */
+  --cg-text: #1a1f2b;
+  --cg-text-2: #5b6472;
+  --cg-muted: #8a93a3;
+  --cg-faint: #aeb6c4;
+  --cg-line: #e6e9ef;
+  --cg-line-2: #eef0f5;
+  --cg-bg: #f6f7f9;
+  --cg-card: #ffffff;
+  --cg-overlay: #ffffffcc;
+
+  /* 圆角 */
+  --cg-radius: 14px;
+  --cg-radius-sm: 10px;
+  --cg-radius-xs: 7px;
+  --cg-radius-full: 999px;
+
+  /* 阴影 */
+  --cg-shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 10px 28px -18px rgba(17, 24, 39, 0.18);
+  --cg-shadow-lg: 0 24px 60px -24px rgba(17, 24, 39, 0.28);
+  --cg-glow-primary: 0 0 0 3px rgba(91, 95, 239, 0.12);
+  --cg-glow-ai: 0 0 0 3px rgba(14, 165, 160, 0.12);
+
+  /* 字体 */
+  --cg-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --cg-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Consolas,
+    "Liberation Mono", monospace;
+}

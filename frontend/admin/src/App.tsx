@@ -1,14 +1,20 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+/* ============================================================================
+   App · admin 路由
+   登录 + 七块后台页面，受 ProtectedRoute 保护。
+   注意：BrowserRouter 由 main.tsx 提供，此处不再嵌套。
+   ========================================================================== */
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
+import { ToastContainer } from '@cogniflow/shared';
 import AdminLayout from './components/layout/AdminLayout';
-import ToastContainer from './components/ui/Toast';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import KnowledgeBase from './pages/KnowledgeBase';
-import Tools from './pages/Tools';
-import AgentConfig from './pages/AgentConfig';
+import Overview from './pages/Overview';
 import Conversations from './pages/Conversations';
-import Feedback from './pages/Feedback';
+import Approvals from './pages/Approvals';
+import Trace from './pages/Trace';
+import Knowledge from './pages/Knowledge';
+import Eval from './pages/Eval';
+import Config from './pages/Config';
 
 function ProtectedRoute({ children }: { children: JSX.Element }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -17,20 +23,21 @@ function ProtectedRoute({ children }: { children: JSX.Element }) {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <>
       <ToastContainer />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
-          <Route index element={<Dashboard />} />
-          <Route path="knowledge" element={<KnowledgeBase />} />
-          <Route path="tools" element={<Tools />} />
-          <Route path="agents" element={<AgentConfig />} />
+          <Route index element={<Overview />} />
           <Route path="conversations" element={<Conversations />} />
-          <Route path="feedback" element={<Feedback />} />
+          <Route path="approvals" element={<Approvals />} />
+          <Route path="trace" element={<Trace />} />
+          <Route path="knowledge" element={<Knowledge />} />
+          <Route path="eval" element={<Eval />} />
+          <Route path="config" element={<Config />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </BrowserRouter>
+    </>
   );
 }

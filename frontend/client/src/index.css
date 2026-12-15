@@ -1,0 +1,14 @@
+/* client 本地样式补充：商城特有的少量调整 */
+.cg-grid {
+  background-image:
+    linear-gradient(var(--cg-line-2) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cg-line-2) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
