@@ -2,3 +2,7 @@ packages:
   - 'shared'
   - 'admin'
   - 'client'
+
+# esbuild 需要执行安装脚本来下载对应平台二进制；CI 默认拒绝构建脚本，需显式放行
+allowBuilds:
+  esbuild: true
