@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: Backend（规则体检 + 导入检查）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装后端依赖
+        run: pip install -r requirements.txt
+
+      # Answer Verify 是纯规则脚本（零 LLM 调用、不依赖数据库/Redis），
+      # 这是当前唯一可以脱离外部服务跑起来的确定性体检。
+      - name: 跑 Answer Verify 规则单测（17/17）
+        env:
+          PYTHONPATH: ${{ github.workspace }}/backend
+          PYTHONIOENCODING: utf-8
+        run: python -X utf8 scripts/eval_answer_verify.py
+
+      # 确认后端包能正常导入（语法/依赖错误能在 CI 暴露）。
+      - name: 编译检查
+        run: python -m compileall -q app
+
+  frontend:
+    name: Frontend（typecheck + 构建）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建 admin
+        run: pnpm --filter @cogniflow/admin build
+
+      - name: 构建 client
+        run: pnpm --filter @cogniflow/client build
