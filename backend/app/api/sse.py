@@ -36,6 +36,7 @@ from app.harness.streaming import (
     EVENT_HANDOFF,
     EVENT_NEEDS_APPROVAL,
     EVENT_STATUS,
+    EVENT_TOKEN,
     stream_hub,
 )
 from app.models.database import Conversation, User, utcnow_naive

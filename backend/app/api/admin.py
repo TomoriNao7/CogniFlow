@@ -18,6 +18,7 @@ from app.models.database import (
     KnowledgeDocument,
     Message,
     Tool,
+    utcnow_naive,
 )
 from app.models.engine import async_session_factory
 
