@@ -207,7 +207,6 @@ CogniFlow/
 │   ├── shared/                  # @cogniflow/shared 设计系统 + 组件 + API 客户端 + 会话 store
 │   ├── admin/                   # 运营控制台（Vite 5174）
 │   └── client/                  # 演示商城客户端（Vite 5175）
-├── prototype/                   # 静态设计原型（user-widget / admin-console）
 ├── docker-compose.yml
 ├── schema.sql
 └── README.md

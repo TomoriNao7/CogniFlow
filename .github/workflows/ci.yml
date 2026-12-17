@@ -24,6 +24,10 @@ jobs:
       - name: 安装后端依赖
         run: pip install -r requirements.txt
 
+      # 测试依赖（pytest / pytest-asyncio / pytest-cov），仅 CI 与本地开发使用
+      - name: 安装测试依赖
+        run: pip install -r requirements-dev.txt
+
       # Answer Verify 是纯规则脚本（零 LLM 调用、不依赖数据库/Redis），
       # 这是当前唯一可以脱离外部服务跑起来的确定性体检。
       - name: 跑 Answer Verify 规则单测（17/17）
@@ -31,6 +35,14 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/backend
           PYTHONIOENCODING: utf-8
         run: python -X utf8 scripts/eval_answer_verify.py
+
+      # 第一批纯函数单测（零外部依赖：门控 / Answer Verify / 安全检查 /
+      # 页面上下文 / 流式事件），与上面的规则单测并存、互不替代。
+      - name: 跑 pytest 单元测试
+        env:
+          PYTHONPATH: ${{ github.workspace }}/backend
+          PYTHONIOENCODING: utf-8
+        run: python -X utf8 -m pytest -q -m "not integration"
 
       # 确认后端包能正常导入（语法/依赖错误能在 CI 暴露）。
       - name: 编译检查

@@ -6,6 +6,9 @@ dist/
 build/
 .venv/
 venv/
+.pytest_cache/
+.coverage
+coverage.xml
 
 # Environment（.env 含真实密钥，必须忽略）
 .env
@@ -51,3 +54,6 @@ prototype/
 AGENTS.md
 # 实验快照与评估记录（本地资料，不入库）
 testdata/
+
+# 待办事项（本地文档，不入库）
+todo/
